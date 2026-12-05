@@ -15,7 +15,8 @@ def main():
     sys.argv = [
         "streamlit", "run", str(app),
         "--global.developmentMode=false",
-        "--browser.gatherUsageStats=false",
+        "--server.address=localhost",        # reachable from this computer only
+        "--browser.gatherUsageStats=false",  # no usage statistics sent to Streamlit
         "--server.fileWatcherType=none",
         "--", *extra,
     ]

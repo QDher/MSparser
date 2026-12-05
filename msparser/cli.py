@@ -289,7 +289,9 @@ def cmd_ui(args):
     import sys
 
     app = Path(__file__).with_name("app.py")
-    subprocess.run([sys.executable, "-m", "streamlit", "run", str(app), "--", args.project])
+    # localhost: the interface is reachable from this computer only
+    subprocess.run([sys.executable, "-m", "streamlit", "run", str(app), "--server.address=localhost",
+                    "--browser.gatherUsageStats=false", "--", args.project])
 
 
 def main(argv=None):
