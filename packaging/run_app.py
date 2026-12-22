@@ -248,6 +248,15 @@ def smoke_test(server: Server, out: str) -> int:
             result["webview_platform"] = "cocoa"
     except Exception as e:  # recorded; the browser front end still works
         result["webview_platform" if result["webview_import"] else "webview_import"] = f"{type(e).__name__}: {e}"
+    try:  # ChemDraw import (RDKit) works in the packaged program
+        from msparser.structures import read_cdxml
+
+        rows = read_cdxml('<?xml version="1.0" ?><CDXML><page id="1"><fragment id="2">'
+                          '<n id="3" p="0 0"/><n id="4" p="14 0" Element="8"/><b id="5" B="3" E="4"/>'
+                          '</fragment></page></CDXML>')
+        result["chemdraw_import"] = "ok" if rows and rows[0]["formula"] == "CH4O" else f"unexpected: {rows}"
+    except Exception as e:
+        result["chemdraw_import"] = f"{type(e).__name__}: {e}"
     result["server_ready"] = server.ready()
     if result["server_ready"]:
         try:
@@ -256,7 +265,8 @@ def smoke_test(server: Server, out: str) -> int:
         except OSError as e:
             result["page_status"] = str(e)
     Path(out).write_text(json.dumps(result, indent=2))
-    ok = result["app_file"] and result["server_ready"] and result["page_status"] == 200
+    ok = result["app_file"] and result["server_ready"] and result["page_status"] == 200 \
+        and result["chemdraw_import"] == "ok"
     if sys.platform in ("win32", "darwin"):  # the application window must be possible there
         ok = ok and result["webview_import"] == "ok" and bool(result["webview_platform"]) \
             and "Error" not in str(result["webview_platform"])

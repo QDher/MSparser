@@ -13,6 +13,7 @@ import yaml
 from msparser import cli
 from msparser.convert import install_dir, locate_converter
 from msparser.targets import Component, generate_targets, normalize_mode
+from msparser.ui_shared_charges import expand_charges  # noqa: F401  (also used by the import)
 
 POSITIVE = ["0", "+1", "+2", "+3"]
 NEGATIVE = ["0", "-1", "-2", "-3"]
@@ -27,13 +28,78 @@ def read_components(path: Path) -> list[dict]:
     return (yaml.safe_load(Path(path).read_text()) or {}).get("components", []) or []
 
 
-def expand_charges(positive: int, negative: int, mode: str) -> list[int]:
-    """Charges of a component from the two choices of the interface. A molecule
-    takes every charge up to the chosen one (+3 -> +1, +2, +3); an entered ion
-    has exactly the chosen charge."""
-    if mode == "intrinsic":
-        return [c for c in (positive, negative) if c != 0]
-    return list(range(1, positive + 1)) + list(range(-1, negative - 1, -1))
+TYPE_LABELS = {"molecule": MODE_LABELS["proton"], "ion": MODE_LABELS["intrinsic"]}
+TYPE_VALUES = {v: k for k, v in TYPE_LABELS.items()}
+
+
+def chemdraw_import(path: Path, key: str, pairs: bool) -> None:
+    """Compounds read from ChemDraw drawings, reviewed, then added to the list in `path`."""
+    from msparser.structures import read_cdxml, to_components
+
+    with st.expander("Import from ChemDraw (.cdxml)"):
+        st.markdown(
+            "In ChemDraw, save the drawing as **ChemDraw XML (.cdxml)**. For a reliable import:\n"
+            "- Draw each compound as a separate structure, **in its neutral form** when it has one "
+            "(acid as COOH, amine as NH2). A structure drawn charged is converted to its neutral form when "
+            "adding or removing H⁺ allows it; ions that stay charged (Na⁺, quaternary ammonium) are kept as ions.\n"
+            "- Next to each structure, paste ChemDraw's **Chemical Formula, Exact Mass and Molecular Weight** "
+            "(Analysis window, button Paste). The import compares them with the structure, which shows a "
+            "misread abbreviation or a drawing error.\n"
+            "- Optional text next to a structure: `name: caffeine` (or a one-line caption), and "
+            "`charges: +1 -2`, the number of H⁺ the molecule can gain (+) and lose (−), each from 0 to 3. "
+            "Without it, the ranges are suggested from acidic and basic groups: check them.")
+        files = st.file_uploader("ChemDraw XML files", type=["cdxml"], accept_multiple_files=True,
+                                 key=f"{key}_cdxml")
+        if not files:
+            return
+        rows = []
+        for f in files:
+            try:
+                rows += read_cdxml(f.getvalue(), Path(f.name).stem)
+            except Exception as e:
+                st.error(f"{f.name}: not read ({type(e).__name__}: {e})")
+        if not rows:
+            st.info("No structure found.")
+            return
+        df = pd.DataFrame(rows)
+        df.insert(0, "add", df["formula"].astype(bool))
+        df["type"] = df["type"].map(lambda t: TYPE_LABELS.get(t, TYPE_LABELS["molecule"]))
+        df["positive"] = df["positive"].map(lambda v: f"{int(v):+d}" if v else "0")
+        df["negative"] = df["negative"].map(lambda v: f"{int(v):+d}" if v else "0")
+        cols = ["add", "name", "formula", "type", "positive", "negative", "charges_from", "formula_check",
+                "mass_check", "note", "smiles", "source", "structure"]
+        edited = st.data_editor(
+            df[cols], hide_index=True, width="stretch", key=f"{key}_cdxml_table",
+            disabled=["formula", "charges_from", "formula_check", "mass_check", "note", "smiles", "source", "structure"],
+            column_config={
+                "type": st.column_config.SelectboxColumn("The component is a…", options=list(TYPE_VALUES), required=True),
+                "positive": st.column_config.SelectboxColumn("Positive (H⁺ gained)", options=POSITIVE, required=True),
+                "negative": st.column_config.SelectboxColumn("Negative (H⁺ lost)", options=NEGATIVE, required=True),
+                "formula_check": "formula vs ChemDraw", "mass_check": "masses vs ChemDraw",
+                "charges_from": "charges from"})
+        n_diff = int(edited["formula_check"].str.startswith("DIFFERENT").sum()
+                     + edited["mass_check"].str.contains("DIFFERENT").sum())
+        if n_diff:
+            st.warning(f"{n_diff} difference(s) between a structure and its ChemDraw values: check those rows.")
+        if st.button("Add the ticked structures to the compound list", key=f"{key}_cdxml_add"):
+            try:
+                picked = edited[edited["add"].astype(bool)].copy()
+                picked["type"] = picked["type"].map(TYPE_VALUES)
+                picked["positive"] = picked["positive"].astype(int)
+                picked["negative"] = picked["negative"].astype(int)
+                comps = to_components(picked.to_dict("records"), read_components(path))
+                generate_targets([Component(c["name"], c["formula"], tuple(c["charges"]), c["mode"])
+                                  for c in comps], pairs)
+                Path(path).parent.mkdir(parents=True, exist_ok=True)
+                Path(path).write_text(yaml.safe_dump({"components": comps}, sort_keys=False))
+                st.session_state.pop(f"{key}_editor", None)
+                st.session_state[f"{key}_imported"] = len(picked)
+                st.rerun()
+            except Exception as e:
+                st.error(f"Not added: {e}")
+    if st.session_state.get(f"{key}_imported"):
+        st.success(f"{st.session_state.pop(f'{key}_imported')} structure(s) added to the compound list. "
+                   "Generate the ions again.")
 
 
 def components_editor(path: Path, pairs: bool, key: str, next_step: str = "the Targets tab") -> bool:
@@ -55,6 +121,7 @@ def components_editor(path: Path, pairs: bool, key: str, next_step: str = "the T
         vals = [int(c) for c in charges if int(c) * sign > 0]
         return f"{max(vals, key=abs):+d}" if vals else "0"
 
+    chemdraw_import(path, key, pairs)
     rows = [{"name": d["name"], "formula": d["formula"],
              "positive": _highest(d.get("charges", []), 1), "negative": _highest(d.get("charges", []), -1),
              "mode": MODE_LABELS[normalize_mode(d.get("mode", "proton"))]} for d in read_components(path)]

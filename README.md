@@ -183,6 +183,42 @@ Examples:
 
 Click **Save components**.
 
+### Importing compounds from ChemDraw
+
+Instead of typing them, compounds can be read from a ChemDraw drawing:
+**Import from ChemDraw (.cdxml)** above the compound table.
+
+1. In ChemDraw, draw each compound as a separate structure, **in its neutral
+   form** when it has one (acid as COOH, amine as NH2). Ions that are always
+   charged (Na+, quaternary ammonium) are drawn charged.
+2. Next to each structure, paste ChemDraw's analysis text (Analysis window,
+   button **Paste**): *Chemical Formula*, *Exact Mass*, *Molecular Weight*.
+   The import compares them with the formula and masses computed from the
+   structure and flags any difference (for example an abbreviation that was
+   not read correctly).
+3. Optional text next to a structure:
+   - `name: caffeine`, or a one-line caption: the compound name;
+   - `charges: +1 -2`: how many H+ the molecule can gain (+) and lose (-),
+     each from 0 to 3; `charges: 0` for none.
+4. Save as **ChemDraw XML (.cdxml)** and upload the file (several files can
+   be uploaded together).
+5. Check the table: name, type, charges and the two comparison columns.
+   Untick structures not wanted, then **Add the ticked structures to the
+   compound list**.
+
+How each structure is read:
+
+| Drawn | Imported as |
+|---|---|
+| Neutral structure | Molecule, with the formula of the structure |
+| Charged, neutral form reachable by adding or removing H+ (carboxylate, ammonium, zwitterion) | Molecule in its neutral form; the drawn charge is added to its H+ range |
+| Charged, no neutral form (Na+, Ca2+, quaternary ammonium) | Ion (already charged), with its charge |
+
+Without a `charges:` text, the H+ ranges are **suggested** from the
+structure (acidic groups COOH, SO3H, P-OH; basic amines, pyridine- and
+imidazole-type nitrogen; +1 by default for a molecule containing N or O) and
+marked "suggested: check". Binary `.cdx` files are not read: save as `.cdxml`.
+
 ### The ions followed (both modes)
 
 From the compounds, the program proposes the ions to follow:

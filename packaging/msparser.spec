@@ -12,7 +12,8 @@ root = Path(SPECPATH).parent
 icons = root / "build" / "icon"
 datas = [(str(root / "msparser" / "app.py"), "msparser")]
 binaries, hidden = [], collect_submodules("msparser")
-packages = ["streamlit", "altair", "pyarrow", "ruptures", "molmass", "pyteomics", "psims", "statsmodels", "patsy"]
+packages = ["streamlit", "altair", "pyarrow", "ruptures", "molmass", "pyteomics", "psims", "statsmodels", "patsy",
+            "rdkit"]
 try:  # application window (Edge WebView2 on Windows, WebKit on macOS); optional
     import webview  # noqa: F401
 

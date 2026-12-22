@@ -6,6 +6,7 @@ requires-python = ">=3.10"
 dependencies = [
   "numpy", "pandas", "pyarrow", "scipy", "statsmodels", "matplotlib",
   "pyteomics", "psims", "lxml", "ruptures", "molmass", "pyyaml",
+  "rdkit",   # ChemDraw import
 ]
 
 [project.optional-dependencies]

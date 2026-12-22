@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE CDXML SYSTEM "http://www.cambridgesoft.com/xml/cdxml.dtd" >
+<CDXML><page id="1">
+<!-- 1: caffeine, neutral, with ChemDraw Analysis text and a name caption -->
+<fragment id="10">
+<n id="11" p="100 100" Element="7"/><n id="12" p="114 92"/><n id="13" p="128 100" Element="7"/>
+<n id="14" p="128 116"/><n id="15" p="114 124"/><n id="16" p="100 116"/>
+<n id="17" p="114 76" Element="8"/><n id="18" p="86 92"/><n id="19" p="142 92"/>
+<n id="20" p="86 124" Element="8"/><n id="21" p="142 124" Element="7"/><n id="22" p="133 137"/>
+<n id="23" p="118 137" Element="7"/><n id="24" p="108 148"/>
+<b id="30" B="11" E="12"/><b id="31" B="12" E="13"/><b id="32" B="13" E="14"/><b id="33" B="14" E="15" Order="2"/>
+<b id="34" B="15" E="16"/><b id="35" B="16" E="11"/><b id="36" B="12" E="17" Order="2"/><b id="37" B="11" E="18"/>
+<b id="38" B="13" E="19"/><b id="39" B="16" E="20" Order="2"/><b id="40" B="14" E="21"/><b id="41" B="21" E="22" Order="2"/>
+<b id="42" B="22" E="23"/><b id="43" B="23" E="15"/><b id="44" B="23" E="24"/>
+</fragment>
+<t id="50" p="90 170" BoundingBox="90 160 160 200"><s font="3" size="10">caffeine
+Chemical Formula: C</s><s font="3" size="10" face="32">8</s><s font="3" size="10">H</s><s font="3" size="10" face="32">10</s><s font="3" size="10">N</s><s font="3" size="10" face="32">4</s><s font="3" size="10">O</s><s font="3" size="10" face="32">2</s><s font="3" size="10">
+Exact Mass: 194.08
+Molecular Weight: 194.19</s></t>
+<!-- 2: sodium ion -->
+<fragment id="60"><n id="61" p="300 100" Element="11" Charge="1"/></fragment>
+<t id="62" p="295 120" BoundingBox="290 112 330 124"><s>name: sodium</s></t>
+<!-- 3: acetate drawn charged, with a charge label and a wrong ChemDraw formula -->
+<fragment id="70"><n id="71" p="400 100"/><n id="72" p="414 100"/><n id="73" p="428 92" Element="8"/>
+<n id="74" p="428 108" Element="8" Charge="-1"/>
+<b id="75" B="71" E="72"/><b id="76" B="72" E="73" Order="2"/><b id="77" B="72" E="74"/></fragment>
+<t id="78" p="395 125" BoundingBox="390 118 470 150"><s>name: acetic acid
+charges: -1
+Chemical Formula: C3H4O2</s></t>
+<!-- 4: tetramethylammonium, stays charged -->
+<fragment id="80"><n id="81" p="500 100" Element="7" Charge="1"/><n id="82" p="514 100"/><n id="83" p="486 100"/>
+<n id="84" p="500 86"/><n id="85" p="500 114"/>
+<b id="86" B="81" E="82"/><b id="87" B="81" E="83"/><b id="88" B="81" E="84"/><b id="89" B="81" E="85"/></fragment>
+</page></CDXML>
