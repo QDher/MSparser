@@ -37,30 +37,34 @@ is sent over the internet.
 
 No Python and no command line are needed.
 
-### 1. Download and start the program
+### 1. Install and start the program
 
 1. Open the [Releases page](https://github.com/QDher/MSparser/releases) and
    choose the most recent version.
-2. Under **Assets**, download `MSparser-windows-x64-<version>.zip`.
-   (Versions up to v1.3 were named *mzstab*: their file is
-   `mzstab-app-windows-x64-<version>.zip` and the program `mzstab-app.exe`.)
+2. Under **Assets**, download `MSparser-Setup-windows-x64-<version>.exe`.
    Do not take *Source code (zip)*: it contains the program's source, not the
    program.
-3. Right-click the downloaded zip and choose **Extract All**. The program
-   does not work when started from inside the zip.
-4. Open the extracted `MSparser` folder and double-click `MSparser.exe`
-   (Windows may show it as `MSparser`, type *Application*). The `_internal`
-   folder must stay next to it.
-5. If Windows shows a blue *Windows protected your PC* message, click
-   **More info**, then **Run anyway**. The program is not digitally signed.
+3. Run the downloaded file. If Windows shows *Windows protected your PC*,
+   click **More info**, then **Run anyway**: the installer is not digitally
+   signed. No administrator rights are needed; the program is installed for
+   your user only.
+4. Start **MSparser** from the Start menu (or the desktop icon, if chosen).
 
-A black console window opens, and after some seconds the program appears in
-your web browser. The first start can take up to a minute. Keep the console
-window open while working; closing it stops the program.
+The program opens in its own window after a few seconds; the first start can
+take up to a minute. Closing the window stops the program. It is reachable
+from this computer only.
 
-There is nothing to install or uninstall. To update, download the new zip
-and use the new folder; the old one can be deleted. Your projects are kept,
-because they are stored separately (see [Project folder](#project-folder)).
+- **Update:** run the installer of the new version; it replaces the old one.
+  Your data folders, projects and settings are kept.
+- **Uninstall:** Windows Settings > Apps > MSparser > Uninstall.
+- **Without installing:** `MSparser-windows-x64-<version>.zip` contains the
+  same program. Extract the whole zip and start `MSparser.exe`; the
+  `_internal` folder must stay next to it.
+- If the program window cannot be shown (Microsoft Edge WebView2 missing,
+  rare on Windows 10/11), the program opens in your web browser instead,
+  with a small MSparser window to quit it.
+- Versions up to v1.6 had no installer: they opened in the browser with a
+  black console window, which had to stay open.
 
 ### 2. Install the file converter
 
@@ -86,30 +90,16 @@ Install [ProteoWizard](https://proteowizard.sourceforge.io), which contains
 
 **Let the program find the converter**
 
-The simplest way: put the converter's folder inside the folder of the
-program, next to `MSparser.exe`. It is then found automatically, in every
-project.
+Open the **Converter** panel (intensity mode: tab **1. Folders**; stability
+mode: tab **5. Run**) and enter the converter program or the folder that
+contains it, for example `C:\Tools\ThermoRawFileParser`. The location is
+remembered for all your data folders and projects; the panel shows whether
+the converter was found and where. Tip: in File Explorer, hold Shift,
+right-click the folder or the `.exe`, and choose **Copy as path**.
 
-```
-MSparser\
-  MSparser.exe
-  _internal\
-  ThermoRawFileParser\        <- the unzipped converter
-    ThermoRawFileParser.exe
-```
-
-Otherwise, give its location in the program: open the **Converter** panel
-(intensity mode: tab **1. Folders**; stability mode: tab **5. Run**) and enter
-the program file or the folder that contains it, for example
-`C:\Tools\ThermoRawFileParser`. This is saved with the settings of the data
-folder or project.
-
-The panel shows whether the converter was found and where. Tip: in File
-Explorer, hold Shift, right-click the folder or the `.exe`, and choose
-**Copy as path**.
-
-When updating MSparser to a new version, move the converter folder into the
-new `MSparser` folder, or keep it elsewhere and give its location.
+A converter folder placed inside the program's folder is also found
+automatically, without any setting (installed program:
+`%LOCALAPPDATA%\Programs\MSparser`; zip version: next to `MSparser.exe`).
 
 If your files are already in mzML format, no converter is needed.
 
@@ -422,8 +412,25 @@ MassLynx before adding the others.
 
 ## macOS
 
-There is currently no ready-made macOS application on the Releases page.
-Use one of the two options below; both need the Terminal.
+**Install**
+
+1. From the [Releases page](https://github.com/QDher/MSparser/releases),
+   download `MSparser-macos-arm64-<version>.dmg` (Apple silicon: M1 and
+   later) or `MSparser-macos-x64-<version>.dmg` (Intel), if present for that
+   version.
+2. Open the disk image and drag **MSparser** onto **Applications**.
+3. First start: the application is not signed by Apple, so macOS blocks it.
+   Open **System Settings > Privacy & Security**, find the message about
+   MSparser and click **Open Anyway**, then confirm. On macOS 14 and earlier,
+   right-clicking MSparser in Applications and choosing **Open** also works.
+   This is needed only once.
+
+The program opens in its own window; quitting it (Cmd+Q, or closing the
+window) stops it.
+
+macOS builds depend on GitHub's macOS build machines, which were not
+available for earlier versions; a version without a `.dmg` file has no macOS
+build. In that case, use one of the options below; both need the Terminal.
 
 **Option A: run with Python** (3.10 or later)
 
@@ -449,8 +456,7 @@ In the unzipped source folder:
 bash packaging/build.sh
 ```
 
-The application is created in `dist/MSparser`; start `MSparser` inside
-it. macOS may ask for confirmation the first time (right-click > **Open**).
+This creates `dist/MSparser.app` and a disk image in `dist/release/`.
 
 **Converters on macOS**
 
@@ -481,9 +487,10 @@ Using the program is then identical to Windows.
    ./MSparser/MSparser
    ```
 
-The program opens in the browser; if it does not, open the address shown in
-the terminal (usually `http://localhost:8501`). A project folder can be given
-as argument: `./MSparser/MSparser ~/my_project`.
+The program opens in the browser (an application window needs the GTK or Qt
+web view on Linux); the terminal shows its address and must stay open.
+Ctrl+C stops the program. A folder can be given as argument:
+`./MSparser/MSparser ~/my_data`.
 
 **With Python** (3.10 or later), from the unzipped source code:
 
@@ -513,11 +520,11 @@ Using the program is then identical to Windows.
 | Problem | Cause and solution |
 |---|---|
 | The unzipped folder contains `README.md` and `pyproject.toml` but no `.exe` | The *Source code* zip was downloaded. Take `MSparser-windows-x64-<version>.zip` |
-| Nothing happens when starting the program | Extract the whole zip first. Wait up to a minute at the first start. Check that the antivirus does not block it |
+| Nothing happens when starting the program | Wait up to a minute at the first start. Zip version: extract the whole zip first. Check that the antivirus does not block it. The program writes a log to `%USERPROFILE%\.msparser\msparser.log` (macOS, Linux: `~/.msparser/msparser.log`) |
 | *Windows protected your PC* | Click **More info** > **Run anyway** |
-| The browser page does not open | Open `http://localhost:8501` in the browser while the console window is open |
+| The window stays on "Starting, please wait..." or says the program could not start | See the log file named above |
 | *Convert failed: no .raw file in …* | The raw folder is empty or wrong. Check the folder field; the path used is shown in the Run tab |
-| *converter not found* | Put the converter's folder inside the `MSparser` folder, or give its location in the **Converter** panel |
+| *converter not found* | Give its location in the **Converter** panel (remembered for all folders) |
 | *Access denied* (*Accès refusé*) at conversion | The converter setting is not the program file, or Windows blocks it: right-click the `.exe` > **Properties** > **Unblock** |
 | No adduct such as `[M+Na]+` in the ions | The ion must be entered with the type *Ion (already charged)* |
 | An expected ion with charge 3 is missing | Only total charges of −2, −1, +1 and +2 are followed |
