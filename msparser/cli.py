@@ -211,6 +211,13 @@ def write_intensity_outputs(cfg) -> dict:
     sel_path = work / "peak_selection.csv"
     selection = pd.read_csv(sel_path) if sel_path.exists() else None
     cands = it.apply_selection(cands, selection, cfg) if len(cands) else cands
+    # windows chosen by the user (click in the window plot) replace the most stable one
+    wpath, wsel = rep / "intensity_window_means.csv", work / "window_selection.csv"
+    if wpath.exists() and len(cands):
+        wins = pd.read_csv(wpath)
+        choice = pd.read_csv(wsel) if wsel.exists() else None
+        cands, wins = it.apply_window_choice(cands, wins, choice, cfg)
+        wins.to_csv(wpath, index=False)
     out = it.build_outputs(cands, files)
     cands.to_csv(rep / "intensity_peaks.csv", index=False)
     out["long"].to_csv(rep / "intensity_values.csv", index=False)

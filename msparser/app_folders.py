@@ -302,7 +302,7 @@ def _results_all(root: Path, done: list[Path]) -> None:
             lv = lv[lv["flags"] != ""]
         show = ["data_folder", "file", "target_id", "status", "intensity", "mz_theoretical", "mz_observed",
                 "ppm_error", "flags", "rsd_pct", "window_variation_pct", "mz_window_ppm", "window_start_s",
-                "window_end_s", "selected_by"]
+                "window_end_s", "window_selected_by", "selected_by"]
         st.dataframe(lv[[c for c in show if c in lv]], hide_index=True, width="stretch", column_config=NUM)
         st.download_button("Download this table (.csv)", lv.to_csv(index=False), "intensity_values_all.csv", "text/csv")
     with st.expander("Meaning of the flags"):
@@ -310,6 +310,29 @@ def _results_all(root: Path, done: list[Path]) -> None:
 
 
 # ======================================================= results, one folder
+def _save_window_choice(work: Path, file: str, target_id: str, mz_observed: float, window: int | None) -> None:
+    """Store (window = number) or remove (window = None) the window chosen for one ion in one file."""
+    path = work / "window_selection.csv"
+    cols = ["file", "target_id", "mz_observed", "window"]
+    cur = pd.read_csv(path) if path.exists() else pd.DataFrame(columns=cols)
+    cur = cur[~((cur["file"] == file) & (cur["target_id"] == target_id))]
+    if window is not None:
+        cur = pd.concat([cur, pd.DataFrame([dict(file=file, target_id=target_id, mz_observed=float(mz_observed),
+                                                 window=int(window))])], ignore_index=True)
+    if len(cur):
+        cur[cols].to_csv(path, index=False)
+    elif path.exists():
+        path.unlink()
+
+
+def _rewrite(settings: dict, root: Path, done: list[Path]) -> None:
+    """Write the tables again with the current choices of peak and window."""
+    for x in done:
+        cli.write_intensity_outputs(fo.unit_cfg(x, settings, write=True))
+    fo.combine(root, done)
+
+
+
 def _results_unit(u: Path, name: str, settings: dict, save, root: Path, done: list[Path], key: str) -> None:
     ic = settings["intensity"]
     cfg = fo.unit_cfg(u, settings)
@@ -353,7 +376,7 @@ def _results_unit(u: Path, name: str, settings: dict, save, root: Path, done: li
             lv = lv[lv["flags"] != ""]
         show = ["file", "target_id", "status", "intensity", "mz_theoretical", "mz_observed", "ppm_error", "flags",
                 "rsd_pct", "window_variation_pct", "mz_window_ppm", "window_start_s", "window_end_s",
-                "scans_in_window", "selected_by"]
+                "scans_in_window", "window_selected_by", "selected_by"]
         st.dataframe(lv[[c for c in show if c in lv]], hide_index=True, width="stretch", column_config=NUM)
         st.download_button("Download this table (.csv)", lv.to_csv(index=False), "intensity_values.csv", "text/csv",
                            key=f"dl_v_{key}")
@@ -464,8 +487,9 @@ def _results_unit(u: Path, name: str, settings: dict, save, root: Path, done: li
             with g1:
                 st.markdown("**Signal over the acquisition**")
                 st.altair_chart((band + line).properties(height=300), width="stretch")
+                how = "chosen by you" if row.get("window_selected_by", "") == "user" else "the most stable of the windows"
                 st.caption(f"Shaded: the window used ({row['window_start_s']:g}–{row['window_end_s']:g} s), "
-                           f"the most stable of the windows. Exported peak: m/z {row['mz_observed']:.5f}.")
+                           f"{how}. Exported peak: m/z {row['mz_observed']:.5f}.")
     wm = _load(rep / "intensity_window_means.csv")
     if len(wm):
         w = wm[(wm["file"] == f_sel) & (wm["target_id"] == t_sel)
@@ -473,22 +497,44 @@ def _results_unit(u: Path, name: str, settings: dict, save, root: Path, done: li
         if len(w):
             w["mid"] = (w["start"] + w["end"]) / 2
             w["rsd_pct"] = w["rsd"] * 100
-            w["window"] = np.where(w["selected"], "Window used", "Other windows")
-            pts = alt.Chart(w).mark_circle(size=70).encode(
+            used = np.isclose(w["start"], row["window_start_s"], atol=1e-3) & np.isclose(
+                w["end"], row["window_end_s"], atol=1e-3)
+            w["window_used"] = np.where(used, "Window used", "Other windows")
+            pick = alt.selection_point(name="pick", fields=["window"], on="click")
+            pts = alt.Chart(w).mark_circle(size=110, cursor="pointer").encode(
                 x=alt.X("mid:Q", title="Centre of the window (s)"),
                 y=alt.Y("mean:Q", title="Window mean intensity", scale=alt.Scale(zero=True)),
-                color=alt.Color("window:N", title=None, legend=alt.Legend(orient="bottom"),
+                color=alt.Color("window_used:N", title=None, legend=alt.Legend(orient="bottom"),
                                 scale=alt.Scale(domain=["Window used", "Other windows"], range=[BLUE, GREY])),
                 tooltip=[alt.Tooltip("start:Q", title="start (s)"), alt.Tooltip("end:Q", title="end (s)"),
                          alt.Tooltip("mean:Q", format=".3s"), alt.Tooltip("rsd_pct:Q", title="RSD %", format=".1f"),
-                         alt.Tooltip("n:Q", title="scans")])
+                         alt.Tooltip("n:Q", title="scans")]).add_params(pick)
+            by_user = row.get("window_selected_by", "") == "user"
             with g2:
                 st.markdown("**Variation between windows**")
-                st.altair_chart(pts.properties(height=300), width="stretch")
+                event = st.altair_chart(pts.properties(height=300), width="stretch", on_select="rerun",
+                                        selection_mode="pick", key=f"winpick_{key}_{f_sel}_{t_sel}_{st.session_state.get(f'winpick_n_{key}', 0)}")
                 st.caption(f"One dot per window ({len(w)} windows of {row['window_end_s'] - row['window_start_s']:.1f} s). "
                            f"Lowest window mean {w['mean'].min():.3e}, highest {w['mean'].max():.3e}: a spread of "
                            f"{row['window_variation_pct']:.0f} % of the reported intensity "
-                           f"(flagged from {ic['variation_flag_pct']:g} %).")
+                           f"(flagged from {ic['variation_flag_pct']:g} %). **Click a dot to use that window** "
+                           "for this ion in this file; the tables and exports are updated.")
+                if by_user and st.button("Back to the most stable window", key=f"winreset_{key}"):
+                    _save_window_choice(work, f_sel, t_sel, row["mz_observed"], None)
+                    # forget the click held by the chart, so that it is not applied again
+                    st.session_state[f"winpick_n_{key}"] = st.session_state.get(f"winpick_n_{key}", 0) + 1
+                    _rewrite(settings, root, done)
+                    st.rerun()
+            picked = (event.selection.get("pick") if event and hasattr(event, "selection") else None) or []
+            if picked and "window" in picked[0]:
+                k_win = int(picked[0]["window"])
+                current = w.loc[used, "window"]
+                if current.empty or int(current.iloc[0]) != k_win:
+                    stable = w.loc[w["most_stable"].astype(bool), "window"] if "most_stable" in w else w.loc[w["window"] < 0, "window"]
+                    back = not stable.empty and int(stable.iloc[0]) == k_win
+                    _save_window_choice(work, f_sel, t_sel, row["mz_observed"], None if back else k_win)
+                    _rewrite(settings, root, done)
+                    st.rerun()
     st.divider()
     if st.button("Prepare archive of the tables of this folder", key=f"zip_{key}"):
         st.session_state[f"zipdata_{key}"] = Path(shutil.make_archive(str(work / "intensity_report"), "zip", rep)).read_bytes()

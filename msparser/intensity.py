@@ -148,8 +148,8 @@ def _measure(t, y, ic) -> tuple[dict, pd.DataFrame]:
         window_max_intensity=float(means.max()) if len(means) else np.nan, n_windows=int(len(means)),
         scans_detected=int(det.sum()), mean_all_scans=float(np.nanmean(y)), short_acquisition=bool(short),
     )
-    wins = wins.assign(selected=wins.index == best.name)[
-        ["window", "start", "end", "n", "mean", "rsd", "rel_slope", "selected"]]
+    wins = wins.assign(selected=wins.index == best.name, most_stable=wins.index == best.name)[
+        ["window", "start", "end", "n", "n_scans", "mean", "rsd", "rel_slope", "selected", "most_stable"]]
     return vals, wins
 
 
@@ -342,6 +342,53 @@ def apply_selection(cands: pd.DataFrame, selection: pd.DataFrame | None, cfg: di
             idx, by = g.index[g[rule].astype(bool)][0], label
         c.loc[idx, ["selected", "selected_by"]] = [True, by]
     return c
+
+
+def apply_window_choice(cands: pd.DataFrame, windows: pd.DataFrame, choice: pd.DataFrame | None,
+                        cfg: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Replace the values of the most stable window by those of the window
+    chosen by the user (`choice`: file, target_id, mz_observed, window).
+    Returns the candidates and the window table with `selected` updated."""
+    c, w = cands.copy(), windows.copy()
+    c["window_selected_by"] = np.where(c.get("status", pd.Series(dtype=str)) == "detected", "most stable", "")
+    if w.empty:
+        return c, w
+    # files extracted before the choice of window existed have no most_stable column
+    w["most_stable"] = (w["most_stable"] if "most_stable" in w else pd.Series(np.nan, index=w.index)).fillna(
+        w["selected"]).astype(bool)
+    w["selected"] = w["most_stable"].astype(bool)
+    if choice is None or not len(choice) or c.empty:
+        return c, w
+    ic = cfg["intensity"]
+    for r in choice.itertuples(index=False):
+        rows = c.index[(c["file"] == r.file) & (c["target_id"] == r.target_id) & (c["status"] == "detected")]
+        if not len(rows):
+            continue
+        tol = 2 * ic["peak_width_ppm"] * 1e-6 * float(c.loc[rows[0], "mz_theoretical"])
+        d = (c.loc[rows, "mz_observed"] - float(r.mz_observed)).abs()
+        if d.min() > tol:
+            continue  # the peak is no longer found at that m/z: keep the most stable window
+        i = d.idxmin()
+        mw = w[(w["file"] == r.file) & (w["target_id"] == r.target_id)
+               & np.isclose(w["mz_observed"], c.loc[i, "mz_observed"], rtol=0, atol=1e-6)]
+        win = mw[mw["window"] == int(r.window)]
+        if win.empty:
+            continue
+        x = win.iloc[0]
+        means = mw["mean"].dropna()
+        c.loc[i, ["intensity", "rsd_pct", "slope_pct_per_s", "window_start_s", "window_end_s", "scans_in_window"]] = [
+            float(x["mean"]), float(x["rsd"] * 100), float(x["rel_slope"]), float(x["start"]), float(x["end"]),
+            int(x["n"])]
+        if "n_scans" in x and pd.notna(x["n_scans"]):
+            c.loc[i, "detected_fraction_in_window"] = float(x["n"] / max(x["n_scans"], 1))
+            c.loc[i, "gaps"] = bool(c.loc[i, "detected_fraction_in_window"] < 0.9)
+        variation = float((means.max() - means.min()) / x["mean"] * 100) if len(means) > 1 and x["mean"] > 0 else 0.0
+        c.loc[i, "window_variation_pct"] = variation
+        c.loc[i, "low_stability"] = bool(x["rsd"] * 100 > ic["rsd_flag_pct"])
+        c.loc[i, "window_variation"] = bool(variation >= ic["variation_flag_pct"])
+        c.loc[i, "window_selected_by"] = "user"
+        w.loc[mw.index, "selected"] = mw["window"] == int(r.window)
+    return c, w
 
 
 def build_outputs(cands: pd.DataFrame, files: pd.DataFrame) -> dict:

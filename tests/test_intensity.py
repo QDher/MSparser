@@ -195,3 +195,37 @@ def test_convert_command_without_arguments(tmp_path, capsys):
     cmd_convert(cfg, None)                       # must not raise
     assert (tmp_path / "mzml" / "one.mzML").exists()
     assert "1 file(s) converted" in capsys.readouterr().out
+
+
+def test_window_chosen_by_the_user(batch):
+    from msparser.cli import write_intensity_outputs
+    from msparser.config import load_config
+
+    cfg = load_config(batch / "config.yaml")
+    out = write_intensity_outputs(cfg)
+    r = out["long"][out["long"]["status"] == "detected"].iloc[0]
+    assert r["window_selected_by"] == "most stable"
+    rep = __import__("pathlib").Path(cfg["paths"]["report_dir"])
+    wins = pd.read_csv(rep / "intensity_window_means.csv")
+    mine = wins[(wins["file"] == r["file"]) & (wins["target_id"] == r["target_id"])
+                & np.isclose(wins["mz_observed"], r["mz_observed"], atol=1e-6)]
+    other = mine[~mine["most_stable"]].iloc[-1]
+    pd.DataFrame([dict(file=r["file"], target_id=r["target_id"], mz_observed=r["mz_observed"],
+                       window=int(other["window"]))]).to_csv(batch / "work" / "window_selection.csv", index=False)
+    out = write_intensity_outputs(cfg)
+    v = out["long"].set_index(["file", "target_id"]).loc[(r["file"], r["target_id"])]
+    assert v["window_selected_by"] == "user"
+    assert np.isclose(v["intensity"], other["mean"]) and np.isclose(v["window_start_s"], other["start"])
+    assert np.isclose(v["rsd_pct"], other["rsd"] * 100)
+    m = out["matrix"].set_index("file").loc[r["file"], r["target_id"]]
+    assert np.isclose(m, other["mean"])                                       # the matrix export follows
+    w2 = pd.read_csv(rep / "intensity_window_means.csv")
+    sel = w2[(w2["file"] == r["file"]) & (w2["target_id"] == r["target_id"]) & w2["selected"]]
+    assert len(sel) == 1 and int(sel["window"].iloc[0]) == int(other["window"])
+    others = out["long"][(out["long"]["status"] == "detected")
+                         & ~((out["long"]["file"] == r["file"]) & (out["long"]["target_id"] == r["target_id"]))]
+    assert (others["window_selected_by"] == "most stable").all()             # other values unchanged
+    (batch / "work" / "window_selection.csv").unlink()
+    out = write_intensity_outputs(cfg)
+    v = out["long"].set_index(["file", "target_id"]).loc[(r["file"], r["target_id"])]
+    assert v["window_selected_by"] == "most stable" and np.isclose(v["intensity"], r["intensity"])

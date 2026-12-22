@@ -348,7 +348,13 @@ For each ion in each file:
 3. **Intensity.** The acquisition is covered by six time windows, each
    lasting one third of the acquisition and spread evenly from the first to
    the last scan (for 30 s: six 10 s windows starting every 4 s). The
-   intensity is the mean over the window with the lowest RSD.
+   intensity is the mean over the window with the lowest RSD. Another window
+   can be chosen for one ion in one file: in **Results > Detail of one ion
+   in one file**, click its dot in the *Variation between windows* plot. The
+   intensity, RSD, window times and flags of that value are replaced in the
+   tables and exports, the column `window_selected_by` reads `user` (otherwise
+   `most stable`), and the choice is kept when the folder is extracted again.
+   **Back to the most stable window** cancels it.
 4. **Flags.** Each value comes with its RSD, the spread between the six
    windows, the m/z window used and the mass error.
 
@@ -372,7 +378,7 @@ Choose **All folders** or one folder.
 | Scope | Content |
 |---|---|
 | **All folders** | The combined intensity table (*files × ions*, or *one row per value* with flags), with filters by folder and ion, and a download button |
-| **One folder** | Its intensity table; the **choice of the peak** when several peaks were found (a general rule, closest or most intense, and a table to tick the peak to export for single ions and files); the **detail of one ion in one file** (signal over the acquisition with the window used, and the mean of each of the six windows) |
+| **One folder** | Its intensity table; the **choice of the peak** when several peaks were found (a general rule, closest or most intense, and a table to tick the peak to export for single ions and files); the **detail of one ion in one file** (signal over the acquisition with the window used, and the mean of each of the six windows; **click a window to use it** instead of the most stable one) |
 
 A file that cannot be read is listed with its error and does not stop the
 others.
