@@ -36,10 +36,13 @@ PROGRAM_NAMES = {
 }
 
 
-def install_dir() -> Path:
+def install_dir():
     """Folder of the program: the one holding MSparser.exe for the packaged
-    application, otherwise the folder of the source code."""
+    application, otherwise the folder of the source code. None for the macOS
+    application: nothing may be added inside an application bundle."""
     if getattr(sys, "frozen", False):
+        if sys.platform == "darwin":
+            return None
         return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parent.parent
 
@@ -86,12 +89,16 @@ def _program(spec: str, key: str = "thermo_parser") -> list[str]:
     if not any(sep in whole for sep in ("/", "\\", " ")):
         # default: the converter placed in (a subfolder of) the program's folder,
         # then the location last entered in the interface (remembered for all folders)
-        hit = _search(install_dir(), PROGRAM_NAMES[key])
+        folder = install_dir()
+        hit = _search(folder, PROGRAM_NAMES[key]) if folder else None
         if hit:
             return [str(hit)]
         remembered = remembered_converter(key)
         if remembered and remembered != spec:
-            return _program(remembered, key)
+            try:
+                return _program(remembered, key)
+            except FileNotFoundError:  # remembered folder no longer holds the program
+                pass
     parts = shlex.split(spec, posix=os.name != "nt")
     return [x.strip('"') for x in parts] or [spec]
 

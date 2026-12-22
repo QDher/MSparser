@@ -154,13 +154,13 @@ def converter_panel(cfg: dict, save, prefix: str) -> None:
     else:
         label = "Converter not found — open to set it"
     with st.expander(label, expanded=not (thermo or msc)):
+        folder = install_dir()
         st.markdown(
             "Raw files are converted by a separate free program: **ThermoRawFileParser** (Thermo) or "
-            "**msconvert** from ProteoWizard (Waters). It is found automatically in either case:\n"
-            f"- its folder is placed inside the folder of this program: `{install_dir()}` "
-            "(for example unzip ThermoRawFileParser there);\n"
-            "- or its location is given below, as the program file or the folder that contains it. The "
-            "location is remembered for all data folders.")
+            "**msconvert** from ProteoWizard (Waters). Give its location below, as the program file or the "
+            "folder that contains it; the location is remembered for all data folders."
+            + (f" A converter folder placed inside the folder of this program (`{folder}`) is also found "
+               "without any setting." if folder else ""))
         st.write(("✅ ThermoRawFileParser: " + thermo) if thermo else "⬜ ThermoRawFileParser: not found")
         st.write(("✅ msconvert: " + msc) if msc else "⬜ msconvert: not found (only needed for Waters files)")
         c1, c2 = st.columns(2)

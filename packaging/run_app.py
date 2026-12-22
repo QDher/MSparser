@@ -60,12 +60,20 @@ def _watch_parent(pid: int) -> None:
     """Stop the server when the window process ends, even if it crashed."""
     if os.name == "nt":
         import ctypes
+        from ctypes import wintypes
 
-        synchronize, infinite = 0x00100000, 0xFFFFFFFF
-        handle = ctypes.windll.kernel32.OpenProcess(synchronize, False, pid)
-        if handle:
-            ctypes.windll.kernel32.WaitForSingleObject(handle, infinite)
-        os._exit(0)
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        k32.OpenProcess.restype = wintypes.HANDLE
+        k32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        k32.WaitForSingleObject.restype = wintypes.DWORD
+        synchronize, infinite, wait_object_0 = 0x00100000, 0xFFFFFFFF, 0
+        handle = k32.OpenProcess(synchronize, False, pid)
+        if not handle:
+            return  # cannot watch: the window process stops the server itself
+        if k32.WaitForSingleObject(handle, infinite) == wait_object_0:
+            os._exit(0)
+        return
     while True:
         if os.getppid() != pid:
             os._exit(0)
@@ -99,42 +107,59 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-def start_server(extra: list[str]) -> tuple[subprocess.Popen, str]:
-    port = _free_port()
-    if FROZEN:
-        cmd = [sys.executable, "--serve", str(port), *extra]
-    else:
-        cmd = [sys.executable, str(Path(__file__).resolve()), "--serve", str(port), *extra]
-    env = dict(os.environ, MSPARSER_PARENT_PID=str(os.getpid()))
-    log = open(_log_path(), "w", encoding="utf-8", errors="replace")
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
-    proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                            env=env, creationflags=flags)
-    return proc, f"http://localhost:{port}"
+# The readiness check must not go through a proxy set for the computer
+_LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
-def wait_ready(proc: subprocess.Popen, url: str, timeout: float = 180.0) -> bool:
-    end = time.time() + timeout
-    while time.time() < end:
-        if proc.poll() is not None:
-            return False
-        try:
-            with urllib.request.urlopen(f"{url}/_stcore/health", timeout=2) as r:
-                if r.status == 200:
-                    return True
-        except OSError:
-            pass
-        time.sleep(0.3)
-    return False
+class Server:
+    """The interface server in a child process, on a free local port."""
 
+    def __init__(self, extra: list[str]):
+        self.extra = extra
+        self.proc: subprocess.Popen | None = None
+        self.url = ""
+        self._start()
 
-def stop_server(proc: subprocess.Popen) -> None:
-    if proc.poll() is None:
-        proc.terminate()
-        try:
-            proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+    def _start(self) -> None:
+        port = _free_port()
+        if FROZEN:
+            cmd = [sys.executable, "--serve", str(port), *self.extra]
+        else:
+            cmd = [sys.executable, str(Path(__file__).resolve()), "--serve", str(port), *self.extra]
+        env = dict(os.environ, MSPARSER_PARENT_PID=str(os.getpid()))
+        log = open(_log_path(), "w", encoding="utf-8", errors="replace")
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+        self.proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                     env=env, creationflags=flags)
+        self.url = f"http://localhost:{port}"
+
+    def ready(self, timeout: float = 180.0, retries: int = 2) -> bool:
+        """Wait until the server answers. If it stopped early (for example
+        because another program took the port), start it again on a new port."""
+        end = time.time() + timeout
+        while time.time() < end:
+            if self.proc.poll() is not None:
+                if retries <= 0:
+                    return False
+                retries -= 1
+                self._start()
+                continue
+            try:
+                with _LOCAL.open(f"{self.url}/_stcore/health", timeout=2) as r:
+                    if r.status == 200:
+                        return True
+            except OSError:
+                pass
+            time.sleep(0.3)
+        return False
+
+    def stop(self) -> None:
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
 
 
 # ------------------------------------------------------------- front ends
@@ -144,9 +169,17 @@ justify-content:center;height:95vh;color:#52514e;background:#fcfcfb">
 </body></html>"""
 
 
-def show_window(proc: subprocess.Popen, url: str) -> None:
+def show_window(server: Server) -> None:
     """Native application window (Edge WebView2 on Windows, WebKit on macOS)."""
     import webview
+
+    if sys.platform == "win32":
+        # Without the WebView2 runtime, pywebview silently uses Internet
+        # Explorer's engine, which cannot show the interface: use the browser.
+        import webview.platforms.winforms as winforms
+
+        if getattr(winforms, "renderer", "edgechromium") != "edgechromium":
+            raise RuntimeError("Microsoft Edge WebView2 runtime not found")
 
     try:
         webview.settings["ALLOW_DOWNLOADS"] = True
@@ -155,8 +188,8 @@ def show_window(proc: subprocess.Popen, url: str) -> None:
     window = webview.create_window(APP_NAME, html=LOADING, width=1400, height=900, min_size=(900, 600))
 
     def load():
-        if wait_ready(proc, url):
-            window.load_url(url)
+        if server.ready():
+            window.load_url(server.url)
         else:
             window.load_html(LOADING.replace("Starting, please wait...",
                                              f"The program could not start. See the log file: {_log_path()}"))
@@ -164,11 +197,12 @@ def show_window(proc: subprocess.Popen, url: str) -> None:
     webview.start(load)  # returns when the window is closed
 
 
-def show_browser(proc: subprocess.Popen, url: str) -> None:
+def show_browser(server: Server) -> None:
     """Default web browser, with a small window to reopen it or quit."""
     import webbrowser
 
-    ready = wait_ready(proc, url)
+    ready = server.ready()
+    url = server.url
     if ready:
         webbrowser.open(url)
     try:
@@ -177,7 +211,7 @@ def show_browser(proc: subprocess.Popen, url: str) -> None:
         print(f"{APP_NAME} is running at {url}" if ready else f"{APP_NAME} could not start; see {_log_path()}")
         print("Close this window or press Ctrl+C to stop it.")
         try:
-            proc.wait()
+            server.proc.wait()
         except KeyboardInterrupt:
             pass
         return
@@ -195,24 +229,38 @@ def show_browser(proc: subprocess.Popen, url: str) -> None:
     root.mainloop()
 
 
-def smoke_test(proc: subprocess.Popen, url: str, out: str) -> int:
-    result = {"server_ready": False, "page_status": None, "webview_import": None, "frozen": FROZEN,
-              "platform": sys.platform}
+def smoke_test(server: Server, out: str) -> int:
+    """Checks used by the build: the interface file is packaged, the window
+    library and its platform part load, the server answers."""
+    result = {"app_file": _app_file().exists(), "server_ready": False, "page_status": None,
+              "webview_import": None, "webview_platform": None, "frozen": FROZEN, "platform": sys.platform}
     try:
         import webview  # noqa: F401
 
         result["webview_import"] = "ok"
-    except Exception as e:  # report, do not fail: the browser front end still works
-        result["webview_import"] = f"{type(e).__name__}: {e}"
-    result["server_ready"] = wait_ready(proc, url)
+        if sys.platform == "win32":
+            import webview.platforms.winforms as winforms
+
+            result["webview_platform"] = f"winforms, renderer {getattr(winforms, 'renderer', '?')}"
+        elif sys.platform == "darwin":
+            import webview.platforms.cocoa  # noqa: F401
+
+            result["webview_platform"] = "cocoa"
+    except Exception as e:  # recorded; the browser front end still works
+        result["webview_platform" if result["webview_import"] else "webview_import"] = f"{type(e).__name__}: {e}"
+    result["server_ready"] = server.ready()
     if result["server_ready"]:
         try:
-            with urllib.request.urlopen(url, timeout=10) as r:
+            with _LOCAL.open(server.url, timeout=10) as r:
                 result["page_status"] = r.status
         except OSError as e:
             result["page_status"] = str(e)
     Path(out).write_text(json.dumps(result, indent=2))
-    return 0 if result["server_ready"] and result["page_status"] == 200 else 1
+    ok = result["app_file"] and result["server_ready"] and result["page_status"] == 200
+    if sys.platform in ("win32", "darwin"):  # the application window must be possible there
+        ok = ok and result["webview_import"] == "ok" and bool(result["webview_platform"]) \
+            and "Error" not in str(result["webview_platform"])
+    return 0 if ok else 1
 
 
 def main() -> None:
@@ -221,27 +269,27 @@ def main() -> None:
         return
     _ensure_streams()
     extra = sys.argv[1:3]  # optional: a folder to open, and the mode
-    proc, url = start_server(extra)
+    server = Server(extra)
     try:
         smoke = os.environ.get("MSPARSER_SMOKE_TEST")
         if smoke:
-            sys.exit(smoke_test(proc, url, smoke))
+            sys.exit(smoke_test(server, smoke))
         mode = os.environ.get("MSPARSER_UI", "window")
         if mode == "window":
             try:
-                show_window(proc, url)
+                show_window(server)
                 return
-            except Exception as e:  # no window toolkit (e.g. WebView2 missing): use the browser
+            except Exception as e:  # no usable window (e.g. WebView2 missing): use the browser
                 print(f"application window not available ({type(e).__name__}: {e}); using the browser")
         if mode == "none":
-            ready = wait_ready(proc, url)
-            print(f"{APP_NAME} running at {url}" if ready else f"{APP_NAME} could not start; see {_log_path()}",
+            ready = server.ready()
+            print(f"{APP_NAME} running at {server.url}" if ready else f"{APP_NAME} could not start; see {_log_path()}",
                   flush=True)
-            proc.wait()
+            server.proc.wait()
             return
-        show_browser(proc, url)
+        show_browser(server)
     finally:
-        stop_server(proc)
+        server.stop()
 
 
 if __name__ == "__main__":

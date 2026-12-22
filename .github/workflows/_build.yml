@@ -49,9 +49,12 @@ jobs:
           case "$RUNNER_OS" in
             Windows)
               python -c "import shutil, sys; shutil.make_archive(sys.argv[1], 'zip', 'dist', 'MSparser')" "dist/release/MSparser-$LABEL-$VERSION"
-              ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
-              [ -f "$ISCC" ] || choco install innosetup --no-progress -y
-              "$ISCC" "/DAppVersion=${VERSION#[vV]}" "/DOutName=MSparser-Setup-$LABEL-$VERSION" packaging/windows/MSparser.iss
+              find_iscc() { ls -d "/c/Program Files (x86)"/Inno\ Setup*/ISCC.exe 2>/dev/null | tail -n 1; }
+              ISCC="$(find_iscc)"
+              [ -n "$ISCC" ] || { choco install innosetup --no-progress -y; ISCC="$(find_iscc)"; }
+              # Git Bash would rewrite the "/D..." options as paths; keep them as written
+              MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$ISCC" "/DAppVersion=${VERSION#[vV]}" \
+                "/DOutName=MSparser-Setup-$LABEL-$VERSION" packaging/windows/MSparser.iss
               ;;
             macOS)
               bash packaging/macos/make_dmg.sh "dist/release/MSparser-$LABEL-$VERSION.dmg"
