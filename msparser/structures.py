@@ -6,7 +6,8 @@ formula, computed from the structure. Text placed next to a structure is read:
 - ChemDraw "Analysis" text (Chemical Formula, Exact Mass, Molecular Weight) is
   compared with the formula and masses computed from the structure;
 - "name: <name>" (or a plain one-line caption) gives the compound name;
-- "charges: +2 -1" gives how many H+ a molecule can gain (+) and lose (-);
+- "charges: +2 -1" (also "charge +2 -1", "H+ = -1") gives how many H+ a
+  molecule can gain (+) and lose (-); a sign not written means 0, and
   "charges: 0" means none. Without it, the ranges are suggested from the
   acidic and basic groups of the structure and must be checked.
 
@@ -26,6 +27,7 @@ ANALYSIS_KEYS = {
     "exact_mass": ("exact mass", "monoisotopic mass"),
     "mw": ("molecular weight", "mol. wt.", "mol. wt", "mw", "molecular mass"),
 }
+CHARGE_LABEL = re.compile(r"(?i)\s*(?:charges?|h\+)\s*[:=]?\s*((?:[+\-\u2212]?\s*\d\s*[,;]?\s*)+)")
 TOL_MW = 0.05       # g/mol, ChemDraw rounds to 2 decimals
 TOL_EXACT = 0.005   # Da
 ACID_SMARTS = [
@@ -142,12 +144,15 @@ def _read_texts(texts: list[str]) -> dict:
             line = line.strip()
             if not line:
                 continue
+            # charge label, with or without ":" or "=": "charges: +1 -2", "charge +1 -2", "H+ = -3"
+            m = CHARGE_LABEL.fullmatch(line)
+            if m:
+                info["charges_label"] = m.group(1)
+                continue
             key, sep, value = line.partition(":")
             k, value = key.strip().lower(), value.strip()
             if sep and k in ("name", "compound"):
                 info["name"] = value
-            elif sep and k in ("charges", "charge", "h+"):
-                info["charges_label"] = value
             elif sep and any(k == a for a in ANALYSIS_KEYS["formula"]):
                 info["formula_chemdraw"] = value.replace(" ", "")
             elif sep and any(k == a for a in ANALYSIS_KEYS["exact_mass"]):

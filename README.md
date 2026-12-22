@@ -199,7 +199,9 @@ Instead of typing them, compounds can be read from a ChemDraw drawing:
 3. Optional text next to a structure:
    - `name: caffeine`, or a one-line caption: the compound name;
    - `charges: +1 -2`: how many H+ the molecule can gain (+) and lose (-),
-     each from 0 to 3; `charges: 0` for none.
+     each from 0 to 3. Also read without the colon or in the singular
+     (`charge +1 -2`). A sign not written means 0 (`charge -2` = none
+     gained, two lost); `charges: 0` for none.
 4. Save as **ChemDraw XML (.cdxml)** and upload the file (several files can
    be uploaded together).
 5. Check the table: name, type, charges and the two comparison columns.

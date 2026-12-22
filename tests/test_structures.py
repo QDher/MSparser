@@ -66,3 +66,18 @@ def test_to_components(rows):
     assert [c["name"] for c in out] == ["caffeine", "caffeine 2", "sodium", "acetic acid"]
     assert out[2] == {"name": "sodium", "formula": "Na", "charges": [1], "mode": "intrinsic"}
     assert out[3]["charges"] == [-1] and out[3]["mode"] == "proton"
+
+
+def test_charge_label_variants():
+    from msparser.structures import _read_texts
+
+    ana = "Chemical Formula: C5H4N2O4\nMolecular Weight: 156.0970"
+    for label, expected in [("charge +1 -2", (1, -2)), ("charges: +1 -2", (1, -2)), ("Charge -2", (0, -2)),
+                            ("charges +1", (1, 0)), ("H+ = -3", (0, -3)), ("charge: 0", (0, 0)),
+                            ("charges: +1, \u22122", (1, -2))]:
+        info = _read_texts([ana, label])
+        assert "name" not in info, (label, info)                    # never taken as the name
+        assert parse_charges_label(info["charges_label"]) == expected, label
+    info = _read_texts(["orotic acid", "charge +1 -2"])
+    assert info["name"] == "orotic acid" and parse_charges_label(info["charges_label"]) == (1, -2)
+    assert "charges_label" not in _read_texts(["charged species"])  # a caption, not a label
