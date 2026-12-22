@@ -32,10 +32,14 @@ TYPE_LABELS = {"molecule": MODE_LABELS["proton"], "ion": MODE_LABELS["intrinsic"
 TYPE_VALUES = {v: k for k, v in TYPE_LABELS.items()}
 
 
-def chemdraw_import(path: Path, key: str, pairs: bool) -> None:
+def chemdraw_import(path: Path, key: str, pairs: bool, current=None) -> None:
     """Compounds read from ChemDraw drawings, reviewed, then added to the list in `path`."""
     from msparser.structures import read_cdxml, to_components
 
+    if st.session_state.get(f"{key}_imported"):
+        added, total = st.session_state.pop(f"{key}_imported")
+        st.success(f"{added} structure(s) added; the compound list now has {total} compound(s) and is saved. "
+                   "Generate the ions again.")
     with st.expander("Import from ChemDraw (.cdxml)"):
         st.markdown(
             "In ChemDraw, save the drawing as **ChemDraw XML (.cdxml)**. For a reliable import:\n"
@@ -46,7 +50,8 @@ def chemdraw_import(path: Path, key: str, pairs: bool) -> None:
             "(Analysis window, button Paste). The import compares them with the structure, which shows a "
             "misread abbreviation or a drawing error.\n"
             "- Optional text next to a structure: `name: caffeine` (or a one-line caption), and "
-            "`charges: +1 -2`, the number of H⁺ the molecule can gain (+) and lose (−), each from 0 to 3. "
+            "`charges: +1 -2` (or `charge +1 -2`), the number of H⁺ the molecule can gain (+) and lose (−), "
+            "each from 0 to 3; a sign not written means 0. "
             "Without it, the ranges are suggested from acidic and basic groups: check them.")
         files = st.file_uploader("ChemDraw XML files", type=["cdxml"], accept_multiple_files=True,
                                  key=f"{key}_cdxml")
@@ -81,25 +86,52 @@ def chemdraw_import(path: Path, key: str, pairs: bool) -> None:
                      + edited["mass_check"].str.contains("DIFFERENT").sum())
         if n_diff:
             st.warning(f"{n_diff} difference(s) between a structure and its ChemDraw values: check those rows.")
+        st.caption("Only the ticked rows are added, to the compound list as shown above: rows deleted there "
+                   "stay deleted. The list is then saved.")
         if st.button("Add the ticked structures to the compound list", key=f"{key}_cdxml_add"):
             try:
                 picked = edited[edited["add"].astype(bool)].copy()
                 picked["type"] = picked["type"].map(TYPE_VALUES)
                 picked["positive"] = picked["positive"].astype(int)
                 picked["negative"] = picked["negative"].astype(int)
-                comps = to_components(picked.to_dict("records"), read_components(path))
+                try:
+                    base = current() if current else read_components(path)
+                except Exception as e:
+                    raise ValueError(f"the compound table above has an error ({e}); correct it first")
+                comps = to_components(picked.to_dict("records"), base)
                 generate_targets([Component(c["name"], c["formula"], tuple(c["charges"]), c["mode"])
                                   for c in comps], pairs)
                 Path(path).parent.mkdir(parents=True, exist_ok=True)
                 Path(path).write_text(yaml.safe_dump({"components": comps}, sort_keys=False))
                 st.session_state.pop(f"{key}_editor", None)
-                st.session_state[f"{key}_imported"] = len(picked)
+                # clear the upload, so the same structures are not added twice by mistake
+                st.session_state.pop(f"{key}_cdxml", None)
+                st.session_state.pop(f"{key}_cdxml_table", None)
+                st.session_state[f"{key}_imported"] = (len(picked), len(comps))
                 st.rerun()
             except Exception as e:
                 st.error(f"Not added: {e}")
-    if st.session_state.get(f"{key}_imported"):
-        st.success(f"{st.session_state.pop(f'{key}_imported')} structure(s) added to the compound list. "
-                   "Generate the ions again.")
+
+
+
+def table_to_components(edited: pd.DataFrame, pairs: bool) -> list[dict]:
+    """Rows of the compound table -> entries of components.yaml (validated)."""
+    out, comps = [], []
+    for r in edited.dropna(subset=["name", "formula"]).to_dict("records"):
+        name, mode = str(r["name"]).strip(), MODE_VALUES.get(r.get("mode"), "proton")
+        pos, neg = int(str(r.get("positive") or "0")), int(str(r.get("negative") or "0"))
+        charges = expand_charges(pos, neg, mode)
+        if not charges and mode == "intrinsic":
+            raise ValueError(f"{name}: an ion needs a charge (both are 0)")
+        c = Component(name, str(r["formula"]).strip(), tuple(charges), mode)
+        c.composition()  # validates the formula
+        comps.append(c)
+        out.append({"name": name, "formula": c.formula, "charges": charges, "mode": mode})
+    if len({c.name for c in comps}) != len(comps):
+        raise ValueError("component names must be unique")
+    if comps:
+        generate_targets(comps, pairs)
+    return out
 
 
 def components_editor(path: Path, pairs: bool, key: str, next_step: str = "the Targets tab") -> bool:
@@ -121,7 +153,6 @@ def components_editor(path: Path, pairs: bool, key: str, next_step: str = "the T
         vals = [int(c) for c in charges if int(c) * sign > 0]
         return f"{max(vals, key=abs):+d}" if vals else "0"
 
-    chemdraw_import(path, key, pairs)
     rows = [{"name": d["name"], "formula": d["formula"],
              "positive": _highest(d.get("charges", []), 1), "negative": _highest(d.get("charges", []), -1),
              "mode": MODE_LABELS[normalize_mode(d.get("mode", "proton"))]} for d in read_components(path)]
@@ -144,27 +175,15 @@ def components_editor(path: Path, pairs: bool, key: str, next_step: str = "the T
         })
     if st.button("Save components", type="primary", key=f"{key}_save"):
         try:
-            out, comps = [], []
-            for r in edited.dropna(subset=["name", "formula"]).to_dict("records"):
-                name, mode = str(r["name"]).strip(), MODE_VALUES.get(r.get("mode"), "proton")
-                pos, neg = int(str(r.get("positive") or "0")), int(str(r.get("negative") or "0"))
-                charges = expand_charges(pos, neg, mode)
-                if not charges and mode == "intrinsic":
-                    raise ValueError(f"{name}: an ion needs a charge (both are 0)")
-                c = Component(name, str(r["formula"]).strip(), tuple(charges), mode)
-                c.composition()  # validates the formula
-                comps.append(c)
-                out.append({"name": name, "formula": c.formula, "charges": charges, "mode": mode})
-            if len({c.name for c in comps}) != len(comps):
-                raise ValueError("component names must be unique")
-            if comps:
-                generate_targets(comps, pairs)
+            out = table_to_components(edited, pairs)
             Path(path).parent.mkdir(parents=True, exist_ok=True)
             Path(path).write_text(yaml.safe_dump({"components": out}, sort_keys=False))
             st.success(f"{len(out)} components saved. Generate the ions again in {next_step}.")
             return True
         except Exception as e:
             st.error(f"Not saved: {e}")
+    # the import adds to the list as shown above (unsaved deletions and edits included)
+    chemdraw_import(path, key, pairs, current=lambda: table_to_components(edited, pairs))
     return False
 
 
