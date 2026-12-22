@@ -159,7 +159,8 @@ def converter_panel(cfg: dict, save, prefix: str) -> None:
             "**msconvert** from ProteoWizard (Waters). It is found automatically in either case:\n"
             f"- its folder is placed inside the folder of this program: `{install_dir()}` "
             "(for example unzip ThermoRawFileParser there);\n"
-            "- or its location is given below, as the program file or the folder that contains it.")
+            "- or its location is given below, as the program file or the folder that contains it. The "
+            "location is remembered for all data folders.")
         st.write(("✅ ThermoRawFileParser: " + thermo) if thermo else "⬜ ThermoRawFileParser: not found")
         st.write(("✅ msconvert: " + msc) if msc else "⬜ msconvert: not found (only needed for Waters files)")
         c1, c2 = st.columns(2)
@@ -177,4 +178,10 @@ def converter_panel(cfg: dict, save, prefix: str) -> None:
         if any(new[k] != cfg["convert"][k] for k in new):
             cfg["convert"].update(new)
             save()
+            # remembered for all data folders and projects of this user
+            from msparser import ui_state
+
+            state = ui_state.load()
+            state["converter"] = {k: v for k, v in new.items() if v not in ("ThermoRawFileParser", "msconvert")}
+            ui_state.save(state)
             st.rerun()

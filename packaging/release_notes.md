@@ -1,15 +1,15 @@
-MSparser: analysis of time-resolved m/z spectra (signal stability and intensity extraction).
+MSparser: analysis of time-resolved m/z spectra (intensity extraction and signal stability).
 
-**Status: pre-release.** Tested on synthetic data only; not yet validated on real Thermo or Waters files. The packaged Windows and macOS applications have not been started and checked.
+## Download
+| System | File | How to install |
+| --- | --- | --- |
+| Windows 10/11 | `MSparser-Setup-windows-x64-<version>.exe` | run it; no administrator rights needed; start MSparser from the Start menu |
+| Windows, without installing | `MSparser-windows-x64-<version>.zip` | extract, start `MSparser.exe` |
+| macOS | `MSparser-macos-<arch>-<version>.dmg` (arm64 = Apple silicon, x64 = Intel), if present | open, drag MSparser to Applications |
+| Linux | `MSparser-linux-x64-<version>.zip` | extract, start `MSparser/MSparser` |
 
-## Use
-
-1. Download the zip for your system below and unzip it.
-2. Start `MSparser.exe` (Windows) or `MSparser` (macOS, Linux). A console window shows the log and the interface opens in the browser.
-3. Follow the tabs from left to right. See the [README](https://github.com/QDher/MSparser#readme).
+The program opens in its own window; closing the window stops it. See the [README](https://github.com/QDher/MSparser#readme).
 
 ## Notes
-
-- Converting vendor `.raw` files needs ThermoRawFileParser (Thermo) or msconvert (Waters), installed separately.
-- The executables are not signed. Windows may show a SmartScreen warning on first start.
-- The zips are attached by the build workflow; a system missing from the list below means its build did not complete.
+- The installer and the application are not digitally signed. Windows: "More info" > "Run anyway". macOS: see the README, section macOS.
+- Converting `.raw` files needs ThermoRawFileParser (Thermo) or msconvert (Waters), installed separately.

@@ -381,3 +381,19 @@ def test_converter_found_in_program_folder(tmp_path, monkeypatch):
     other.write_text("x")
     cfg["convert"]["thermo_parser"] = str(other.parent)
     assert convert.locate_converter(cfg, "thermo_parser") == str(other)
+
+
+def test_converter_location_is_remembered(tmp_path, monkeypatch):
+    """A location entered once in the interface is used for every folder."""
+    from msparser import convert, ui_state
+
+    monkeypatch.setattr(convert, "install_dir", lambda: tmp_path / "program")
+    exe = tmp_path / "tools" / "ThermoRawFileParser.exe"
+    exe.parent.mkdir()
+    exe.write_text("x")
+    cfg = {"convert": {"thermo_parser": "ThermoRawFileParser", "msconvert": "msconvert"}}
+    assert convert.locate_converter(cfg, "thermo_parser") is None
+    ui_state.save({"converter": {"thermo_parser": str(exe.parent)}})
+    assert convert.locate_converter(cfg, "thermo_parser") == str(exe)
+    ui_state.save({"converter": {"thermo_parser": str(tmp_path / "gone")}})   # removed since
+    assert convert.locate_converter(cfg, "thermo_parser") is None

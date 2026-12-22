@@ -84,12 +84,25 @@ def _program(spec: str, key: str = "thermo_parser") -> list[str]:
     if Path(whole).exists() or shutil.which(whole):
         return [whole]
     if not any(sep in whole for sep in ("/", "\\", " ")):
-        # default: the converter placed in (a subfolder of) the program's folder
+        # default: the converter placed in (a subfolder of) the program's folder,
+        # then the location last entered in the interface (remembered for all folders)
         hit = _search(install_dir(), PROGRAM_NAMES[key])
         if hit:
             return [str(hit)]
+        remembered = remembered_converter(key)
+        if remembered and remembered != spec:
+            return _program(remembered, key)
     parts = shlex.split(spec, posix=os.name != "nt")
     return [x.strip('"') for x in parts] or [spec]
+
+
+def remembered_converter(key: str):
+    """Converter location last entered in the interface (stored in the user's
+    MSparser state file), or None."""
+    from . import ui_state
+
+    value = (ui_state.load().get("converter") or {}).get(key)
+    return value if value and (Path(value).exists() or shutil.which(value)) else None
 
 
 def locate_converter(cfg: dict, key: str = "thermo_parser"):
